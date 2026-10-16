@@ -4,12 +4,21 @@ import (
 	"chen/internal/referrals"
 	"chen/pkg/supabase"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
+
+var userEditableFields = map[string]bool{
+	"username":                true,
+	"user_tag":                true,
+	"avatar_id":               true,
+	"theme_preference":        true,
+	"onboarding_completed_at": true,
+}
 
 type UserProfile struct {
 	ID                  string `json:"id"`
@@ -132,6 +141,19 @@ func handleUpdateUser(c *gin.Context) {
 	var updateData map[string]interface{}
 	if err := c.ShouldBindJSON(&updateData); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// The backend writes with the service key, so only user-editable columns
+	// may pass through (never is_premium, is_super_user, referral_code, id...).
+	for field := range updateData {
+		if !userEditableFields[field] {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Field %q cannot be updated", field)})
+			return
+		}
+	}
+	if len(updateData) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "No fields to update"})
 		return
 	}
 

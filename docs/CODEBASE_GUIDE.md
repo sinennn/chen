@@ -596,8 +596,8 @@ Manages a "pending referral" that gets stored when a user arrives via an invite 
 
 The `JWTMiddleware()` gin handler:
 1. Extracts `Authorization: Bearer <token>` header.
-2. In **production** (`APP_ENV=production`) or when `VERIFY_SUPABASE_JWT=true`: verifies HMAC signature using `SUPABASE_JWT_SECRET`.
-3. In **development** (default): parses the JWT without signature verification (for easy local dev).
+2. **Always** verifies the signature, in every environment: HS256 tokens against `SUPABASE_JWT_SECRET` (legacy shared secret), ES256/RS256 tokens against the project's public keys at `${SUPABASE_URL}/auth/v1/.well-known/jwks.json` (cached in `jwks.go`, refreshed on unknown `kid` at most once a minute).
+3. Requires `exp` and `aud == "authenticated"`.
 4. Rejects anonymous tokens (`role == "anon"`).
 5. Sets `c.Set("user_id", ...)` and optionally `c.Set("user_email", ...)` for downstream handlers.
 
@@ -1191,17 +1191,14 @@ User types message → handleSend()
 
 | Variable | Required | Description |
 |---|---|---|
-| Variable | Required | Description |
-|---|---|---|
 | `SUPABASE_URL` | ✅ | Supabase project URL |
 | `SUPABASE_SERVICE_KEY` | ✅ | Supabase service role key (bypasses RLS) |
-| `SUPABASE_JWT_SECRET` | ✅ in prod | JWT secret from Supabase dashboard |
+| `SUPABASE_JWT_SECRET` | ✅ if HS256 | Legacy JWT secret from Supabase dashboard. Not needed if the project uses asymmetric signing keys (verified via JWKS from `SUPABASE_URL`) |
 | `GROQ_API_KEY` | ✅ | Groq API key for Chen AI |
 | `SPOTIFY_CLIENT_ID` | ✅ | Spotify app client ID (server-side token exchange + refresh) |
 | `SPOTIFY_CLIENT_SECRET` | ✅ | Spotify app client secret (server-side only — never sent to client) |
 | `PORT` | ❌ | HTTP port (default: `5000`) |
-| `APP_ENV` | ❌ | Set to `production` to enable JWT signature verification |
-| `VERIFY_SUPABASE_JWT` | ❌ | Set to `true` to enable JWT verification in dev |
+| `CORS_ALLOWED_ORIGINS` | ❌ | Comma-separated browser origins allowed to call the API (e.g. `http://localhost:8081` for Expo web). Empty = no CORS headers; the native app doesn't need them |
 | `ENABLE_LISTENING_NOTIFICATIONS_SCHEDULER` | ❌ | Set to `true` to enable push insight scheduler |
 | `ADMIN_SECRET` | ✅ for admin | Static secret for `/admin` endpoints. If unset, all admin routes return 503. Use a long random string (e.g. `openssl rand -hex 32`). |
 
@@ -1237,14 +1234,11 @@ The backend returns either raw JSON or wraps data in `{ "data": ... }`. The `lib
 
 ## 11. Known Limitations & Gotchas
 
-### 🟡 JWT Not Verified in Development
-By default (`APP_ENV` unset), the Go backend parses JWTs without verifying the signature. This is intentional for local dev but must be confirmed `APP_ENV=production` is set in all production deployments.
-
-### 🟡 CORS Allows All Origins
-The CORS middleware in `server.go` sets `Access-Control-Allow-Origin: *`. Tighten this for production.
-
 ### 🟡 No Supabase RLS on Backend
-The backend uses the **service key**, which bypasses all RLS policies. All authorization logic must be handled in Go handler code. There is no database-level safety net for backend operations.
+The backend uses the **service key**, which bypasses all RLS policies. All authorization logic must be handled in Go handler code. There is no database-level safety net for backend operations. In particular, never pass client JSON straight into an `Update`/`Insert` — `POST /auth/user` only accepts the columns in `userEditableFields`.
+
+### 🟢 Privileged `users` columns are DB-protected
+`migrations/protect_privileged_user_columns.sql` adds a trigger that pins `id`, `email`, `is_premium`, `is_super_user` and `referral_code` for requests made as `anon`/`authenticated` (i.e. the app's direct Supabase writes). Only the backend (service role) or SQL editor can change them.
 
 ### 🟡 `Colors` Object Mutation is Not Thread-Safe
 `applyTheme()` mutates a module-level object. In the React Native single-threaded JS environment this is fine, but be aware if ever moving theming to a web worker or SSR context.

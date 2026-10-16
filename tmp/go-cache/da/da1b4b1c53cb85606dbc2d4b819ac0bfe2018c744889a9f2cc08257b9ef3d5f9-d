@@ -1,7 +1,0 @@
-./api.go
-./banduration.go
-./factor.go
-./identity.go
-./security.go
-./session.go
-./user.go

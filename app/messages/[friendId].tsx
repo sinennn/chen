@@ -15,6 +15,7 @@ import {
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
+import { File } from "expo-file-system";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -540,17 +541,27 @@ export default function MessagesScreen() {
   };
 
   const uploadVoiceNote = async (uri: string) => {
-    const response = await fetch(uri);
-    const blob = await response.blob();
+    if (!user?.id) {
+      throw new Error("You need to be signed in to send voice notes.");
+    }
+
+    // React Native Blobs from fetch(file://) don't carry real bytes, so
+    // supabase-js uploads an empty/invalid body. Read the raw bytes instead.
+    const bytes = await new File(uri).bytes();
+    if (bytes.byteLength === 0) {
+      throw new Error("The recording was empty. Please try again.");
+    }
+
     const extensionMatch = uri.match(/\.(\w+)(?:\?|$)/);
-    const extension = extensionMatch ? `.${extensionMatch[1]}` : ".m4a";
-    const filePath = `${user?.id || "anonymous"}/${Date.now()}-${friendId}${extension}`;
+    const extension = (extensionMatch ? extensionMatch[1] : "m4a").toLowerCase();
+    // Must match the bucket's allowed_mime_types; the device-reported type often doesn't.
     const contentType =
-      blob.type || (extension === ".webm" ? "audio/webm" : "audio/mp4");
+      extension === "webm" ? "audio/webm" : extension === "aac" ? "audio/aac" : "audio/mp4";
+    const filePath = `${user.id}/${Date.now()}-${friendId}.${extension}`;
 
     const { error } = await supabase.storage
       .from("voice-notes")
-      .upload(filePath, blob, {
+      .upload(filePath, bytes.buffer, {
         contentType,
         upsert: false,
       });

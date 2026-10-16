@@ -17,7 +17,7 @@ export function OrangeButton({
     <Pressable
       {...rest}
       className="w-full items-center justify-center rounded-full py-4"
-      style={[
+      style={(state) => [
         {
           backgroundColor: Colors.orange,
           shadowColor: Colors.orange,
@@ -25,7 +25,7 @@ export function OrangeButton({
           shadowRadius: 16,
           shadowOffset: { width: 0, height: 8 },
         },
-        style,
+        typeof style === 'function' ? style(state) : style,
       ]}
     >
       {label ? (

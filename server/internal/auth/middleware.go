@@ -12,9 +12,36 @@ import (
 )
 
 func JWTMiddleware() gin.HandlerFunc {
-	jwtSecret := os.Getenv("SUPABASE_JWT_SECRET")
-	isProduction := strings.EqualFold(os.Getenv("APP_ENV"), "production")
-	verifyInDevelopment := strings.EqualFold(os.Getenv("VERIFY_SUPABASE_JWT"), "true")
+	jwtSecret := strings.TrimSpace(os.Getenv("SUPABASE_JWT_SECRET"))
+	jwks := newJWKSCache(os.Getenv("SUPABASE_URL"))
+	if jwtSecret == "" && jwks == nil {
+		log.Println("auth: neither SUPABASE_JWT_SECRET nor SUPABASE_URL is set; all authenticated requests will be rejected")
+	}
+
+	// Signatures are always verified. Legacy Supabase projects sign with the
+	// shared HS256 secret; newer ones use asymmetric keys published at JWKS.
+	keyFunc := func(parsed *jwt.Token) (any, error) {
+		switch parsed.Method.(type) {
+		case *jwt.SigningMethodHMAC:
+			if jwtSecret == "" {
+				return nil, fmt.Errorf("HS256 token but SUPABASE_JWT_SECRET is not set")
+			}
+			return []byte(jwtSecret), nil
+		case *jwt.SigningMethodECDSA, *jwt.SigningMethodRSA:
+			if jwks == nil {
+				return nil, fmt.Errorf("asymmetric token but SUPABASE_URL is not set")
+			}
+			kid, _ := parsed.Header["kid"].(string)
+			return jwks.key(kid)
+		default:
+			return nil, fmt.Errorf("unexpected signing method: %s", parsed.Method.Alg())
+		}
+	}
+	parser := jwt.NewParser(
+		jwt.WithValidMethods([]string{"HS256", "ES256", "RS256"}),
+		jwt.WithExpirationRequired(),
+		jwt.WithAudience("authenticated"),
+	)
 
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
@@ -31,36 +58,11 @@ func JWTMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		var (
-			token *jwt.Token
-			err   error
-		)
-
-		shouldVerifySignature := isProduction || verifyInDevelopment
-
-		if shouldVerifySignature {
-			if jwtSecret == "" {
-				if isProduction {
-					c.JSON(http.StatusInternalServerError, gin.H{"error": "SUPABASE_JWT_SECRET is required in production"})
-					c.Abort()
-					return
-				}
-
-				log.Println("auth: VERIFY_SUPABASE_JWT enabled but SUPABASE_JWT_SECRET is empty, falling back to unverified parsing")
-				token, _, err = new(jwt.Parser).ParseUnverified(tokenString, jwt.MapClaims{})
-			} else {
-				token, err = jwt.Parse(tokenString, func(parsed *jwt.Token) (any, error) {
-					if _, ok := parsed.Method.(*jwt.SigningMethodHMAC); !ok {
-						return nil, fmt.Errorf("unexpected signing method: %s", parsed.Method.Alg())
-					}
-					return []byte(jwtSecret), nil
-				})
+		token, err := parser.Parse(tokenString, keyFunc)
+		if err != nil || token == nil || !token.Valid {
+			if err != nil {
+				log.Printf("auth: rejected token: %v", err)
 			}
-		} else {
-			token, _, err = new(jwt.Parser).ParseUnverified(tokenString, jwt.MapClaims{})
-		}
-
-		if err != nil || token == nil || (shouldVerifySignature && !token.Valid) {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token"})
 			c.Abort()
 			return
@@ -97,13 +99,6 @@ func JWTMiddleware() gin.HandlerFunc {
 
 		c.Next()
 	}
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 // GetUserFromContext extracts user ID from Gin context

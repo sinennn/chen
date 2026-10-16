@@ -90,3 +90,15 @@ coverage/
 *.iml
 *.sublime-workspace
 *.sublime-project
+
+# Build output and caches (Go build cache, air tmp dir, compiled server binaries)
+/tmp/
+server/tmp/
+server/main
+server/chen
+server/chen-server
+ios/build/
+ios/.xcode.env.local
+
+# Keep the env templates
+!.env.example
