@@ -1,0 +1,7 @@
+# Native build output that is checked in: generated, not source
+ios/build/** linguist-generated
+tmp/** linguist-generated
+
+# Go is the primary language of this project; leave UI markup (TSX)
+# out of GitHub's language statistics
+*.tsx linguist-detectable=false
