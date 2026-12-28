@@ -60,6 +60,27 @@ func (c *Client) From(table string) *Query {
 	return &Query{client: c, table: table, operation: "select", columns: "*"}
 }
 
+// pendingUsernamePrefix marks profiles whose owner has not picked a username.
+// The column is NOT NULL and UNIQUE, so blanks cannot be stored; "~" is not
+// allowed in real usernames, so these can never clash with one. Reads turn the
+// marker back into "", which is what the app treats as "needs a username".
+const pendingUsernamePrefix = "~pending:"
+
+func PendingUsername(userID string) string { return pendingUsernamePrefix + userID }
+
+func IsPendingUsername(username string) bool {
+	return strings.HasPrefix(username, pendingUsernamePrefix)
+}
+
+func (q *Query) hidePendingUsername(row sdk.Row) {
+	if q.table != "source_users" {
+		return
+	}
+	if username, ok := row["username"].(string); ok && IsPendingUsername(username) {
+		row["username"] = ""
+	}
+}
+
 type OrderOpts struct{ Ascending bool }
 
 type Query struct {
@@ -242,6 +263,7 @@ func (q *Query) Execute() ([]byte, int64, error) {
 	}
 	if q.operation == "insert" {
 		row, err := q.client.api.Table(q.table).Insert(ctx, q.body)
+		q.hidePendingUsername(row)
 		return encodeRows(row, err)
 	}
 	if q.operation == "upsert" {
@@ -285,6 +307,7 @@ func (q *Query) Execute() ([]byte, int64, error) {
 				return nil, 0, err
 			}
 			for _, row := range found {
+				q.hidePendingUsername(row)
 				key := fmt.Sprint(row["id"])
 				if !seen[key] {
 					rows = append(rows, row)

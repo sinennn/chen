@@ -4,6 +4,7 @@ import (
 	"chen/internal/referrals"
 	interlude "chen/pkg/interlude"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -23,6 +24,13 @@ type UserProfile struct {
 	OnboardingCompleted string `json:"onboarding_completed_at,omitempty"`
 	CreatedAt           string `json:"created_at"`
 }
+
+const userProfileColumns = "id,email,username,user_tag,avatar_id,is_premium,theme_preference,referral_code,onboarding_completed_at,created_at"
+
+// editableProfileFields are the only columns users may change on their own
+// profile. Privileged columns (is_premium, is_super_user, ...) must never be
+// added here.
+var editableProfileFields = []string{"username", "user_tag", "avatar_id", "theme_preference"}
 
 func RegisterPublicRoutes(rg *gin.RouterGroup) {
 	rg.POST("/callback", handleAuthCallback)
@@ -73,7 +81,7 @@ func handleGetUser(c *gin.Context) {
 	// Query the imported users table through Interlude.
 	client := interlude.GetClient()
 	data, _, err := client.From("users").
-		Select("id,email,username,user_tag,avatar_id,is_premium,theme_preference,referral_code,onboarding_completed_at,created_at", "", false).
+		Select(userProfileColumns, "", false).
 		Eq("id", userIDStr).
 		Execute()
 
@@ -81,32 +89,6 @@ func handleGetUser(c *gin.Context) {
 		log.Printf("Error fetching user: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch user"})
 		return
-	}
-
-	if len(data) == 0 {
-		email := ""
-		if value, ok := c.Get("user_email"); ok {
-			if text, ok := value.(string); ok {
-				email = text
-			}
-		}
-		profile := map[string]any{
-			"id": userIDStr, "email": email, "username": "", "avatar_id": "",
-			"is_premium": false, "theme_preference": "default", "referral_code": "",
-		}
-		data, _, err = client.From("users").Insert(profile, false, "", "", "").Execute()
-		if err != nil {
-			// A parallel first request may have created this profile already.
-			data, _, err = client.From("users").
-				Select("id,email,username,user_tag,avatar_id,is_premium,theme_preference,referral_code,onboarding_completed_at,created_at", "", false).
-				Eq("id", userIDStr).
-				Execute()
-		}
-		if err != nil || len(data) == 0 {
-			log.Printf("Error creating user profile: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user profile"})
-			return
-		}
 	}
 
 	// Parse the JSON response
@@ -118,25 +100,31 @@ func handleGetUser(c *gin.Context) {
 	}
 
 	if len(users) == 0 {
-		// @Summary Update Current User
-		// @Description Update the current authenticated user's profile (username, avatar, etc.)
-		// @Tags auth
-		// @Accept json
-		// @Produce json
-		// @Param request body map[string]interface{} true "User profile updates"
-		// @Success 200 {object} UserProfile
-		// @Failure 400 {object} map[string]string
-		// @Failure 401 {object} map[string]string
-		// @Security Bearer
-		// @Router /auth/user [post]
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-		return
+		// First sign-in: the user exists in Interlude Auth but has no profile yet.
+		profile, err := createUserProfile(client, userIDStr, c.GetString("user_email"))
+		if err != nil {
+			log.Printf("Error creating user profile: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user profile"})
+			return
+		}
+		users = []UserProfile{profile}
 	}
 
 	// Return user data directly (not wrapped in "user" key)
 	c.JSON(http.StatusOK, users[0])
 }
 
+// @Summary Update Current User
+// @Description Update the current authenticated user's profile (username, avatar, etc.)
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param request body map[string]interface{} true "User profile updates"
+// @Success 200 {object} UserProfile
+// @Failure 400 {object} map[string]string
+// @Failure 401 {object} map[string]string
+// @Security Bearer
+// @Router /auth/user [post]
 func handleUpdateUser(c *gin.Context) {
 	userID, exists := c.Get("user_id")
 	if !exists {
@@ -150,18 +138,29 @@ func handleUpdateUser(c *gin.Context) {
 		return
 	}
 
-	var updateData map[string]interface{}
-	if err := c.ShouldBindJSON(&updateData); err != nil {
+	var body map[string]interface{}
+	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	updateData := make(map[string]interface{}, len(editableProfileFields))
+	for _, field := range editableProfileFields {
+		if value, ok := body[field]; ok {
+			updateData[field] = value
+		}
+	}
+	if len(updateData) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "No editable profile fields provided"})
 		return
 	}
 
 	client := interlude.GetClient()
 
 	// If updating username, check for uniqueness
-	if username, exists := updateData["username"]; exists && username != "" {
+	if username, exists := updateData["username"]; exists {
 		usernameStr, ok := username.(string)
-		if !ok {
+		if !ok || strings.TrimSpace(usernameStr) == "" || interlude.IsPendingUsername(usernameStr) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid username format"})
 			return
 		}
@@ -270,4 +269,41 @@ func handleSignOut(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Successfully signed out",
 	})
+}
+
+// createUserProfile inserts the profile row for a first-time user. If a
+// parallel request created it first, the existing row is returned.
+func createUserProfile(client *interlude.Client, userID, email string) (UserProfile, error) {
+	row := map[string]any{
+		"id":               userID,
+		"username":         interlude.PendingUsername(userID),
+		"avatar_id":        "",
+		"is_premium":       false,
+		"is_super_user":    false,
+		"theme_preference": "default",
+	}
+	if email != "" {
+		row["email"] = email
+	}
+
+	data, _, insertErr := client.From("users").Insert(row, false, "", "", "").Execute()
+	if insertErr != nil {
+		var err error
+		data, _, err = client.From("users").
+			Select(userProfileColumns, "", false).
+			Eq("id", userID).
+			Execute()
+		if err != nil {
+			return UserProfile{}, errors.Join(insertErr, err)
+		}
+	}
+
+	var users []UserProfile
+	if err := json.Unmarshal(data, &users); err != nil {
+		return UserProfile{}, err
+	}
+	if len(users) == 0 {
+		return UserProfile{}, insertErr
+	}
+	return users[0], nil
 }
