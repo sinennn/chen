@@ -1,10 +1,10 @@
 package friends
 
 import (
+	interlude "chen/pkg/interlude"
 	"encoding/json"
 	"fmt"
 	"strings"
-    "chen/pkg/supabase"
 )
 
 const (
@@ -21,7 +21,7 @@ type Relationship struct {
 }
 
 func GetAcceptedFriendIDs(userID string) ([]string, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}
@@ -71,7 +71,7 @@ func GetRelationship(userID string, targetUserID string) (Relationship, error) {
 		return Relationship{Status: RelationshipStatusSelf}, nil
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return Relationship{}, fmt.Errorf("database connection failed")
 	}

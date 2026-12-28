@@ -3,7 +3,9 @@ package messages
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -11,10 +13,8 @@ import (
 	"chen/internal/friends"
 	"chen/internal/notifications"
 	"chen/internal/referrals"
-	"chen/pkg/supabase"
-
+	interlude "chen/pkg/interlude"
 	"github.com/gin-gonic/gin"
-	"github.com/supabase-community/postgrest-go"
 )
 
 type SendMessageRequest struct {
@@ -68,9 +68,46 @@ type ThreadResponse struct {
 
 func RegisterRoutes(rg *gin.RouterGroup) {
 	rg.GET("/threads", listThreads)
+	rg.POST("/voice-upload", uploadVoiceNote)
 	rg.GET("/:friendID", getThread)
 	rg.POST("/:friendID", sendMessage)
 	rg.POST("/:friendID/read", markThreadRead)
+}
+
+func uploadVoiceNote(c *gin.Context) {
+	userID, ok := auth.GetUserFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		return
+	}
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Voice file is required"})
+		return
+	}
+	defer file.Close()
+	if header.Size <= 0 || header.Size > 10*1024*1024 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Voice file must be between 1 byte and 10 MB"})
+		return
+	}
+	ext := strings.ToLower(filepath.Ext(header.Filename))
+	contentType := header.Header.Get("Content-Type")
+	if extType := map[string]string{".m4a": "audio/mp4", ".mp4": "audio/mp4", ".aac": "audio/aac", ".webm": "audio/webm"}[ext]; extType != "" {
+		contentType = extType
+	}
+	if !strings.HasPrefix(contentType, "audio/") {
+		c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": "Only audio files are accepted"})
+		return
+	}
+	client := interlude.GetClient()
+	fileName := fmt.Sprintf("voice-notes/%s/%d%s", userID, time.Now().UnixNano(), ext)
+	url, err := client.UploadPublicFile(c.Request.Context(), fileName, contentType, file, header.Size)
+	if err != nil {
+		log.Printf("messages: voice upload failed for user %s: %v", userID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to upload voice note"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"audio_url": url})
 }
 
 // @Summary List Message Threads
@@ -88,7 +125,7 @@ func listThreads(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -97,7 +134,7 @@ func listThreads(c *gin.Context) {
 	data, _, err := client.From("direct_messages").
 		Select("id,sender_id,recipient_id,content,message_type,audio_url,audio_duration_ms,track_metadata,created_at,read_at", "", false).
 		Or(fmt.Sprintf("sender_id.eq.%s,recipient_id.eq.%s", userID, userID), "").
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("created_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(200, "").
 		Execute()
 	if err != nil {
@@ -291,7 +328,7 @@ func sendMessage(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -390,7 +427,7 @@ func markThreadRead(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -423,7 +460,7 @@ func ensureMessagingAllowed(userID, friendID string) error {
 }
 
 func loadThreadMessages(userID, friendID string) ([]MessageItem, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}
@@ -440,7 +477,7 @@ func loadThreadMessages(userID, friendID string) ([]MessageItem, error) {
 			),
 			"",
 		).
-		Order("created_at", &postgrest.OrderOpts{Ascending: true}).
+		Order("created_at", &interlude.OrderOpts{Ascending: true}).
 		Limit(150, "").
 		Execute()
 	if err != nil {
@@ -493,7 +530,7 @@ func loadMessageUsers(userIDs []string) (map[string]MessageFriend, error) {
 		return map[string]MessageFriend{}, nil
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}

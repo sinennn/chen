@@ -14,10 +14,8 @@ import (
 	"chen/internal/friends"
 	"chen/internal/lastfm"
 	"chen/internal/spotify"
-	"chen/pkg/supabase"
-
+	interlude "chen/pkg/interlude"
 	"github.com/gin-gonic/gin"
-	"github.com/supabase-community/postgrest-go"
 )
 
 type ProfileStats struct {
@@ -182,7 +180,7 @@ func buildProfileStatsFromSpotifyTracks(ctx context.Context, tracks []spotify.Tr
 func deriveStatsFromListeningActivity(ctx context.Context, userID string) (ProfileStats, error) {
 	stats := ProfileStats{TopGenre: "--"}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return stats, fmt.Errorf("database connection failed")
 	}
@@ -192,7 +190,7 @@ func deriveStatsFromListeningActivity(ctx context.Context, userID string) (Profi
 		Select("artist_name,started_at,played_at,progress_ms", "", false).
 		Eq("user_id", userID).
 		Gte("played_at", weekAgo).
-		Order("played_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("played_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(500, "").
 		Execute()
 	if err != nil {
@@ -413,7 +411,7 @@ func getPublicProfile(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return

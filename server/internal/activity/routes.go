@@ -8,11 +8,9 @@ import (
 	"time"
 
 	"chen/internal/spotify"
-	"chen/pkg/supabase"
+	interlude "chen/pkg/interlude"
 
 	"github.com/gin-gonic/gin"
-	"github.com/supabase-community/postgrest-go"
-	supabaseapi "github.com/supabase-community/supabase-go"
 )
 
 type ActivityItem struct {
@@ -58,7 +56,7 @@ func getFeed(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -232,10 +230,10 @@ func hydrateFeedTrackMetadata(feedItems []ActivityItem) {
 	}
 }
 
-func selectListeningActivity(client *supabaseapi.Client, query string) ([]byte, int64, error) {
+func selectListeningActivity(client *interlude.Client, query string) ([]byte, int64, error) {
 	data, count, err := client.From("listening_activity").
 		Select(query, "", false).
-		Order("played_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("played_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(50, "").
 		Execute()
 	if err == nil || !isMissingListeningActivityMetadataSelectError(err) {
@@ -256,7 +254,7 @@ func selectListeningActivity(client *supabaseapi.Client, query string) ([]byte, 
 
 	return client.From("listening_activity").
 		Select(legacyQuery, "", false).
-		Order("played_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("played_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(50, "").
 		Execute()
 }

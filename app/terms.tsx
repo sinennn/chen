@@ -154,13 +154,13 @@ export default function TermsScreen() {
 
               <FadeSlide delay={120}>
                 <Section title="1. Acceptance of Terms">
-                  By accessing or using Chen ("the App"), you agree to be bound by these Terms of
+                  By accessing or using Chen (&quot;the App&quot;), you agree to be bound by these Terms of
                   Use. If you do not agree, please do not use the App. We reserve the right to update
                   these terms at any time, and continued use constitutes acceptance of any changes.
                 </Section>
 
                 <Section title="2. Description of Service">
-                  Chen is a social music discovery platform that connects you with your friends'
+                  Chen is a social music discovery platform that connects you with your friends&apos;
                   listening activity. The App provides real-time feeds, AI-powered music
                   recommendations, and social features including direct messaging, reactions, and
                   shared listening experiences.
@@ -176,14 +176,14 @@ export default function TermsScreen() {
                 <Section title="4. Connected Services">
                   Chen integrates with third-party music streaming services including Spotify, Apple
                   Music, and Audiomack. By connecting these services, you grant Chen permission to
-                  access your listening data in accordance with each service's API terms. You may
+                  access your listening data in accordance with each service&apos;s API terms. You may
                   disconnect these services at any time from your account settings.
                 </Section>
 
                 <Section title="5. User Conduct">
                   You agree not to use the App for any unlawful purpose or in violation of any
                   applicable laws. Prohibited activities include, but are not limited to: harassing
-                  other users, impersonating any person or entity, interfering with the App's
+                  other users, impersonating any person or entity, interfering with the App&apos;s
                   operation, scraping data, or transmitting malicious code.
                 </Section>
 
@@ -203,7 +203,7 @@ export default function TermsScreen() {
                 <Section title="8. Limitation of Liability">
                   Chen shall not be liable for any indirect, incidental, special, consequential, or
                   punitive damages arising out of or relating to your use of the App. The App is
-                  provided on an "as is" and "as available" basis without warranties of any kind,
+                  provided on an &quot;as is&quot; and &quot;as available&quot; basis without warranties of any kind,
                   either express or implied.
                 </Section>
 

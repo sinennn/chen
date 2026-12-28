@@ -2,7 +2,7 @@
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 import React, { useEffect, useState } from 'react';
 import {
     Alert,
@@ -102,13 +102,8 @@ export function EditProfileModal({ visible, onClose, onProfileUpdated }: EditPro
     if (newUsername === profile?.username) return true; // Same username is OK
     
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('id')
-        .eq('username', newUsername)
-        .single();
-      
-      return !data; // Available if no data found
+      const matches = await api.friends.search(newUsername);
+      return !matches.some((item) => item.username.toLowerCase() === newUsername.toLowerCase());
     } catch (error) {
       return true; // Assume available on error
     }

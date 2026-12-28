@@ -13,9 +13,7 @@ import (
 	"chen/internal/auth"
 	"chen/internal/friends"
 	"chen/internal/spotify"
-	"chen/pkg/supabase"
-
-	gosupabase "github.com/supabase-community/supabase-go"
+	interlude "chen/pkg/interlude"
 
 	"github.com/gin-gonic/gin"
 )
@@ -82,7 +80,7 @@ func getConversation(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -142,7 +140,7 @@ func handleChat(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -283,7 +281,7 @@ func defaultMusicContext() musicContext {
 	}
 }
 
-func buildMusicContext(client *gosupabase.Client, userID string) (musicContext, error) {
+func buildMusicContext(client *interlude.Client, userID string) (musicContext, error) {
 	context := defaultMusicContext()
 
 	userData, _, err := client.From("users").
@@ -539,7 +537,7 @@ func min(a, b int) int {
 	return b
 }
 
-func loadConversationMessages(client *gosupabase.Client, userID string) ([]ConversationMessage, error) {
+func loadConversationMessages(client *interlude.Client, userID string) ([]ConversationMessage, error) {
 	data, _, err := client.From("chen_conversations").
 		Select("messages", "", false).
 		Eq("user_id", userID).
@@ -571,7 +569,7 @@ func loadConversationMessages(client *gosupabase.Client, userID string) ([]Conve
 	return normalizeStoredMessages(rows[0]["messages"]), nil
 }
 
-func saveConversationMessages(client *gosupabase.Client, userID string, messages []ConversationMessage) error {
+func saveConversationMessages(client *interlude.Client, userID string, messages []ConversationMessage) error {
 	err := upsertConversationMessagesWithColumn(client, userID, "messages", messages, true)
 	if err == nil || !isMissingConversationColumnError(err, "messages") {
 		return err
@@ -602,7 +600,7 @@ func saveConversationMessages(client *gosupabase.Client, userID string, messages
 	return lastErr
 }
 
-func loadConversationMessagesFromAnyColumn(client *gosupabase.Client, userID string) ([]ConversationMessage, error) {
+func loadConversationMessagesFromAnyColumn(client *interlude.Client, userID string) ([]ConversationMessage, error) {
 	data, _, err := client.From("chen_conversations").
 		Select("*", "", false).
 		Eq("user_id", userID).
@@ -644,7 +642,7 @@ func normalizeStoredMessagesFromRow(row map[string]interface{}) []ConversationMe
 	return []ConversationMessage{}
 }
 
-func upsertConversationMessagesWithColumn(client *gosupabase.Client, userID, column string, messages []ConversationMessage, includeUpdatedAt bool) error {
+func upsertConversationMessagesWithColumn(client *interlude.Client, userID, column string, messages []ConversationMessage, includeUpdatedAt bool) error {
 	conversationData := map[string]interface{}{
 		"user_id": userID,
 		column:    messages,
@@ -698,7 +696,7 @@ func sanitizeConversationMessages(messages []ConversationMessage) []Conversation
 	return sanitized
 }
 
-func loadUsernamesByID(client *gosupabase.Client, userIDs []string) (map[string]string, error) {
+func loadUsernamesByID(client *interlude.Client, userIDs []string) (map[string]string, error) {
 	if len(userIDs) == 0 {
 		return map[string]string{}, nil
 	}

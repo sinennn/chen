@@ -4,7 +4,8 @@ import { Colors } from "@/constants/theme";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUnlocks } from "@/contexts/UnlocksContext";
 import { DirectMessage, DirectMessageTrack, api } from "@/lib/api";
-import { supabase } from "@/lib/supabase";
+import { api } from "@/lib/api";
+import { interlude } from "@/lib/interlude";
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
@@ -540,30 +541,12 @@ export default function MessagesScreen() {
   };
 
   const uploadVoiceNote = async (uri: string) => {
-    const response = await fetch(uri);
-    const blob = await response.blob();
     const extensionMatch = uri.match(/\.(\w+)(?:\?|$)/);
-    const extension = extensionMatch ? `.${extensionMatch[1]}` : ".m4a";
-    const filePath = `${user?.id || "anonymous"}/${Date.now()}-${friendId}${extension}`;
-    const contentType =
-      blob.type || (extension === ".webm" ? "audio/webm" : "audio/mp4");
-
-    const { error } = await supabase.storage
-      .from("voice-notes")
-      .upload(filePath, blob, {
-        contentType,
-        upsert: false,
-      });
-    if (error) {
-      throw error;
-    }
-
-    // Return a full public URL — the voice-notes bucket is public so no signing needed.
-    // Storing the full URL means playback never needs any resolution at play time.
-    const { data: urlData } = supabase.storage
-      .from("voice-notes")
-      .getPublicUrl(filePath);
-    return urlData.publicUrl;
+    const extension = extensionMatch ? `.${extensionMatch[1].toLowerCase()}` : ".m4a";
+    const contentType = extension === ".webm" ? "audio/webm" : extension === ".aac" ? "audio/aac" : "audio/mp4";
+    const fileName = `voice-${Date.now()}-${friendId}${extension}`;
+    const uploaded = await api.messages.uploadVoice(uri, fileName, contentType);
+    return uploaded.audio_url;
   };
 
   const resolvePlayableVoiceURI = (uri: string): string => {
@@ -589,10 +572,8 @@ export default function MessagesScreen() {
       return trimmed;
     }
 
-    // Legacy: relative object path stored in DB (e.g. "userId/timestamp.m4a").
-    // Construct the public URL synchronously — getPublicUrl never fails for public buckets.
-    const { data } = supabase.storage.from("voice-notes").getPublicUrl(trimmed);
-    return data.publicUrl;
+    // Imported Interlude storage object IDs have public URLs.
+    return interlude.storage.publicUrl(trimmed);
   };
 
   const sendRecordedVoice = async () => {

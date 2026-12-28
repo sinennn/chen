@@ -5,7 +5,6 @@ import { Colors } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentUserIdentity } from '@/hooks/use-current-user-identity';
 import { ActivityItem, api } from '@/lib/api';
-import { supabase } from '@/lib/supabase';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -1055,111 +1054,18 @@ export default function FeedScreen() {
   };
 
   useEffect(() => {
-    if (authLoading || !user) {
-      return;
-    }
-
+    if (authLoading || !user) return;
     fetchFeed();
-
-    let refreshTimeout: ReturnType<typeof setTimeout> | null = null;
-    const scheduleRefresh = () => {
-      if (refreshTimeout) {
-        clearTimeout(refreshTimeout);
-      }
-      refreshTimeout = setTimeout(() => {
-        fetchFeed(true);
-      }, 400);
-    };
-
-    // Subscribe to realtime updates on listening_activity table
-    const channel = supabase
-      .channel('listening_activity_changes')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'listening_activity',
-        },
-        () => {
-          scheduleRefresh();
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'listening_activity',
-        },
-        () => {
-          scheduleRefresh();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      if (refreshTimeout) {
-        clearTimeout(refreshTimeout);
-      }
-      supabase.removeChannel(channel);
-    };
+    const interval = setInterval(() => { void fetchFeed(true); }, 15000);
+    return () => clearInterval(interval);
   }, [authLoading, user]);
 
   useEffect(() => {
-    if (authLoading || !user?.id) {
-      return;
-    }
-
+    if (authLoading || !user?.id) return;
     const feedIds = feed.map((item) => item.id);
-    if (feedIds.length === 0) {
-      return;
-    }
-
-    let refreshTimeout: ReturnType<typeof setTimeout> | null = null;
-    const activityIdSet = new Set(feedIds);
-    const scheduleRefresh = () => {
-      if (refreshTimeout) {
-        clearTimeout(refreshTimeout);
-      }
-      refreshTimeout = setTimeout(() => {
-        fetchEngagement(feedIds);
-      }, 250);
-    };
-
-    const shouldRefresh = (payload: any) => {
-      const activityId = payload?.new?.activity_id || payload?.old?.activity_id;
-      return !!activityId && activityIdSet.has(activityId);
-    };
-
-    const channel = supabase
-      .channel(`feed_engagement_${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'activity_comments' },
-        (payload) => {
-          if (shouldRefresh(payload)) {
-            scheduleRefresh();
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'activity_reactions' },
-        (payload) => {
-          if (shouldRefresh(payload)) {
-            scheduleRefresh();
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      if (refreshTimeout) {
-        clearTimeout(refreshTimeout);
-      }
-      supabase.removeChannel(channel);
-    };
+    if (feedIds.length === 0) return;
+    const interval = setInterval(() => { void fetchEngagement(feedIds); }, 10000);
+    return () => clearInterval(interval);
   }, [authLoading, user?.id, feed.map((item) => item.id).join(',')]);
 
   useFocusEffect(

@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"chen/pkg/supabase"
+	interlude "chen/pkg/interlude"
 
 	"github.com/gin-gonic/gin"
 )
@@ -108,7 +108,7 @@ func handleSetSuperUser(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "database connection failed"})
 		return
@@ -154,7 +154,7 @@ func handleSetSuperUser(c *gin.Context) {
 // Returns (nil, nil) when the user does not exist.
 // Falls back to a query without is_super_user if the migration has not been run yet.
 func fetchUserRow(userID string) (map[string]any, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}

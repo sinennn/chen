@@ -274,12 +274,8 @@ Each internal package follows a consistent pattern:
 ### 5.2 JWT Middleware (`auth/middleware.go`)
 
 - Extracts Bearer token from `Authorization` header
-- **Signature verification** is conditional:
-  - Production (`APP_ENV=production`): **Always verifies** with `SUPABASE_JWT_SECRET`
-  - Development: **Skips verification** unless `VERIFY_SUPABASE_JWT=true`
-- **Rejects anonymous tokens** (JWT `role` claim == `"anon"`)
-- Extracts `sub` claim as `user_id` into Gin context
-- Optionally extracts `email` claim
+- Verifies the token with Interlude's auth endpoint on every protected request
+- Extracts the Interlude user ID and email into Gin context
 
 ### 5.3 Public vs Protected Routes
 
@@ -1298,23 +1294,18 @@ sharedCache (sync.RWMutex protected)
 | Variable | Required | Description |
 |---|---|---|
 | `PORT` | No | Server port (default: 5001) |
-| `SUPABASE_URL` | Yes | Supabase project URL |
-| `SUPABASE_SERVICE_KEY` | Yes | Supabase service role key |
-| `SUPABASE_JWT_SECRET` | Prod | JWT signing secret (required in production) |
-| `APP_ENV` | No | `production` or `development` |
-| `VERIFY_SUPABASE_JWT` | No | Force JWT verification in dev |
+| `INTERLUDE_PROJECT_ID` | Yes | Interlude project identifier |
+| `INTERLUDE_PUBLISHABLE_KEY` | Yes | Interlude key used to validate app user tokens |
+| `INTERLUDE_SECRET_KEY` | Yes | Server-only Interlude API key for database operations |
 | `SPOTIFY_CLIENT_ID` | Yes | Spotify app client ID |
 | `SPOTIFY_CLIENT_SECRET` | Yes | Spotify app client secret |
 | `LASTFM_API_KEY` | No | Last.fm API key (genre fallback) |
 | `ADMIN_SECRET` | Yes | Admin API secret key |
 | `ENABLE_LISTENING_NOTIFICATIONS_SCHEDULER` | No | Enable scheduled listening insights |
 
-### 13.2 Supabase Configuration
+### 13.2 Interlude Configuration
 
-The server connects with the **service role key** (admin privileges). This means:
-- All DB operations bypass Row-Level Security (RLS)
-- The server is responsible for all authorization logic
-- The mobile app uses anonymous/an authenticated role for direct Supabase interactions (auth, storage)
+The server connects with its **secret API key** for database operations. It must remain on the server. Route handlers enforce authorization, while Interlude validates app user tokens. The existing application table names and columns are preserved in the imported Interlude project. The mobile app still uses Supabase directly; its auth, storage, realtime, and database paths are scheduled for the frontend migration.
 
 ---
 

@@ -22,27 +22,21 @@
    npm run android # Android emulator
    ```
 
-## Current Status
+## Interlude Configuration
 
-The app is currently running with:
-- ✅ Complete UI/UX implementation
-- ✅ Navigation and routing
-- ✅ Mock data for development
-- ✅ Theme system
-- ✅ Animation framework
-- 🚧 Backend integration (placeholder implementations)
+The frontend uses Interlude for sign-in and the Go backend uses the same project for data and file storage. Set these values in `.env`:
 
-## Known Issues Fixed
+- `INTERLUDE_PROJECT_ID`
+- `INTERLUDE_PUBLISHABLE_KEY`
+- `INTERLUDE_SECRET_KEY` (server only; never bundled into the app)
 
-- ❌ Google Sign-in native module error → ✅ Temporarily disabled with placeholder
-- ❌ SafeAreaView deprecation warning → ✅ Already using correct import
-- ❌ App.json configuration issues → ✅ Cleaned up invalid properties
+The Expo app config exposes only the project ID and publishable key to the frontend. The Go server reads all three values from its environment.
 
 ## Next Steps
 
-1. **Set up Supabase**
-   - Create a Supabase project
-   - Update `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env`
+1. **Configure Interlude authentication**
+   - Enable the Google and Apple providers in the Interlude project.
+   - Add the matching Google OAuth client IDs and Apple configuration to the native app/provider settings.
 
 2. **Configure Music Platform APIs**
    - Set up Spotify Developer account and get client ID
@@ -50,10 +44,8 @@ The app is currently running with:
    - Set up Audiomack API access
 
 3. **Google Sign-in Configuration**
-   - Google Sign-in is now implemented using Expo's built-in auth session
-   - No additional native packages required
-   - Configure your Google OAuth credentials in the environment variables
-   - The implementation is in `lib/auth.ts` using `expo-auth-session`
+   - Google Sign-in uses the native Google Sign-In module and exchanges its ID token with Interlude.
+   - Configure the Google OAuth client IDs in the environment variables and Interlude provider settings.
 
 ## Development Notes
 

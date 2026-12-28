@@ -8,10 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"chen/pkg/supabase"
-
-	"github.com/supabase-community/postgrest-go"
-	supabaseapi "github.com/supabase-community/supabase-go"
+	interlude "chen/pkg/interlude"
 )
 
 type pushTokenPayload struct {
@@ -46,7 +43,7 @@ type expoPushResponse struct {
 }
 
 func registerPushToken(userID string, payload pushTokenPayload) error {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return fmt.Errorf("database connection failed")
 	}
@@ -72,7 +69,7 @@ func registerPushToken(userID string, payload pushTokenPayload) error {
 }
 
 func unregisterPushToken(userID string, payload unregisterPushTokenPayload) error {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return fmt.Errorf("database connection failed")
 	}
@@ -99,7 +96,7 @@ func unregisterPushToken(userID string, payload unregisterPushTokenPayload) erro
 }
 
 func sendPushForUser(userID, title, body string, data map[string]any) error {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return fmt.Errorf("database connection failed")
 	}
@@ -139,11 +136,11 @@ func sendPushForUser(userID, title, body string, data map[string]any) error {
 	return nil
 }
 
-func loadUserPushTokens(client *supabaseapi.Client, userID string) ([]string, error) {
+func loadUserPushTokens(client *interlude.Client, userID string) ([]string, error) {
 	data, _, err := client.From("user_push_tokens").
 		Select("expo_push_token,last_seen_at", "", false).
 		Eq("user_id", userID).
-		Order("last_seen_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("last_seen_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(5, "").
 		Execute()
 	if err != nil {
@@ -165,7 +162,7 @@ func loadUserPushTokens(client *supabaseapi.Client, userID string) ([]string, er
 	return tokens, nil
 }
 
-func deletePushTokens(client *supabaseapi.Client, tokens []string) error {
+func deletePushTokens(client *interlude.Client, tokens []string) error {
 	if len(tokens) == 0 {
 		return nil
 	}

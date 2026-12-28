@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"chen/internal/auth"
-	"chen/pkg/supabase"
+	interlude "chen/pkg/interlude"
 
 	"github.com/gin-gonic/gin"
 )
@@ -77,7 +77,7 @@ func getEngagement(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -167,7 +167,7 @@ func getComments(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -292,7 +292,7 @@ func createComment(c *gin.Context) {
 		payload["parent_comment_id"] = strings.TrimSpace(req.ParentCommentID)
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -336,7 +336,7 @@ func toggleReaction(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return

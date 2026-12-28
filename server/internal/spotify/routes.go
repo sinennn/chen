@@ -10,7 +10,7 @@ import (
 
 	"chen/internal/auth"
 	"chen/internal/referrals"
-	"chen/pkg/supabase"
+	interlude "chen/pkg/interlude"
 
 	"github.com/gin-gonic/gin"
 )
@@ -46,6 +46,8 @@ type ActivityItem struct {
 }
 
 func RegisterRoutes(rg *gin.RouterGroup) {
+	rg.GET("/connection-status", handleConnectionStatus)
+	rg.DELETE("/connection", handleDisconnect)
 	rg.POST("/connect", handleConnect)
 	rg.POST("/exchange-code", handleExchangeCode)
 	rg.GET("/now-playing", handleNowPlaying)
@@ -54,6 +56,34 @@ func RegisterRoutes(rg *gin.RouterGroup) {
 	rg.GET("/top-artists", handleTopArtists)
 	rg.GET("/on-repeat", handleOnRepeat)
 	rg.GET("/recommendations", handleRecommendations)
+}
+
+func handleConnectionStatus(c *gin.Context) {
+	userID, ok := auth.GetUserFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		return
+	}
+	_, count, err := interlude.GetClient().From("spotify_connections").Select("user_id", "exact", true).Eq("user_id", userID).Execute()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check Spotify connection"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"connected": count > 0})
+}
+
+func handleDisconnect(c *gin.Context) {
+	userID, ok := auth.GetUserFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		return
+	}
+	_, _, err := interlude.GetClient().From("spotify_connections").Delete("", "").Eq("user_id", userID).Execute()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to disconnect Spotify"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Spotify disconnected"})
 }
 
 // @Summary Exchange Spotify Authorization Code
@@ -88,7 +118,7 @@ func handleExchangeCode(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -158,7 +188,7 @@ func handleConnect(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return

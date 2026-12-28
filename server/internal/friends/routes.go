@@ -10,10 +10,8 @@ import (
 
 	"chen/internal/auth"
 	"chen/internal/notifications"
-	"chen/pkg/supabase"
-
+	interlude "chen/pkg/interlude"
 	"github.com/gin-gonic/gin"
-	"github.com/supabase-community/postgrest-go"
 )
 
 type Friend struct {
@@ -118,7 +116,7 @@ func getFriends(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -189,7 +187,7 @@ func searchUsers(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -256,7 +254,7 @@ func getDiscoverUsers(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -277,7 +275,7 @@ func getDiscoverUsers(c *gin.Context) {
 	}
 
 	data, _, err := query.
-		Order("username", &postgrest.OrderOpts{Ascending: true}).
+		Order("username", &interlude.OrderOpts{Ascending: true}).
 		Limit(24, "").
 		Execute()
 	if err != nil {
@@ -344,7 +342,7 @@ func getRecommendations(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -469,7 +467,7 @@ func addFriend(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -578,7 +576,7 @@ func acceptFriend(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -657,7 +655,7 @@ func declineFriend(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -679,7 +677,7 @@ func declineFriend(c *gin.Context) {
 }
 
 func getCompatibilityScores(userID string) (map[string]int, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}
@@ -731,7 +729,7 @@ func getPendingRequests(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -794,7 +792,7 @@ func getPendingRequests(c *gin.Context) {
 }
 
 func getRelationshipUserIDs(userID string) ([]string, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}
@@ -832,7 +830,7 @@ func getRelationshipUserIDs(userID string) ([]string, error) {
 }
 
 func getLatestActivity(friendIDs []string) (map[string]*ActivityItem, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}
@@ -912,7 +910,7 @@ func loadBasicUsers(userIDs []string) (map[string]basicUser, error) {
 		return map[string]basicUser{}, nil
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}

@@ -1,7 +1,7 @@
 //@ts-ignore
 import { Platform } from "react-native";
 
-import { supabase } from "./supabase";
+import { interlude } from "./interlude";
 
 export type ActivityItem = {
   id: string;
@@ -375,17 +375,32 @@ function resolveApiBase() {
 const API_BASE = resolveApiBase();
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  if (!session?.access_token) {
+  const accessToken = await interlude.auth.getAccessToken();
+  if (!accessToken) {
     throw new Error("Authentication required");
   }
 
   return {
     "Content-Type": "application/json",
-    Authorization: `Bearer ${session.access_token}`,
+    Authorization: `Bearer ${accessToken}`,
   };
+}
+
+async function uploadVoiceFile(uri: string, fileName: string, contentType: string): Promise<{ audio_url: string }> {
+  const accessToken = await interlude.auth.getAccessToken();
+  if (!accessToken) throw new Error("Authentication required");
+  const form = new FormData();
+  form.append("file", { uri, name: fileName, type: contentType } as any);
+  const response = await fetch(`${API_BASE}/messages/voice-upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form,
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Voice upload failed with ${response.status}`);
+  }
+  return response.json();
 }
 
 async function getJSON<T>(path: string): Promise<T> {
@@ -490,6 +505,8 @@ export const api = {
       postJSON("/friends/decline", { friendship_id: friendshipId }),
   },
   spotify: {
+    connectionStatus: () => getJSON<{ connected: boolean }>("/spotify/connection-status"),
+    disconnect: () => deleteJSON("/spotify/connection"),
     nowPlaying: () => getJSON<ActivityItem | null>("/spotify/now-playing"),
     recent: () => getJSON<ActivityItem[]>("/spotify/recent"),
     topArtists: (
@@ -614,6 +631,7 @@ export const api = {
       ),
     markRead: (friendId: string) =>
       postJSON(`/messages/${encodeURIComponent(friendId)}/read`, {}),
+    uploadVoice: uploadVoiceFile,
   },
   chen: {
     conversation: () => getJSON<ChenConversation>("/chen/conversation"),

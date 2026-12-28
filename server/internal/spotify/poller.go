@@ -8,10 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"chen/pkg/supabase"
-
-	"github.com/supabase-community/postgrest-go"
-	supabaseapi "github.com/supabase-community/supabase-go"
+	interlude "chen/pkg/interlude"
 )
 
 type UserTrackCache struct {
@@ -51,7 +48,7 @@ func PollUserActivityNow(userID string) error {
 }
 
 func pollAllUsers() {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	data, _, err := client.From("spotify_connections").
 		Select("user_id", "", false).
 		Execute()
@@ -136,7 +133,7 @@ func pollUserActivity(userID string) error {
 	cacheMutex.Unlock()
 
 	if shouldInsert {
-		client := supabase.GetClient()
+		client := interlude.GetClient()
 		if exists && trackChanged && previousState.IsPlaying && previousState.TrackName != "" {
 			if err := finalizeLatestListeningActivity(client, userID, now, 0); err != nil {
 				log.Printf("Error finalizing previous track for user %s: %v", userID, err)
@@ -168,7 +165,7 @@ func pollUserActivity(userID string) error {
 			userID, track.Artist, track.Name, track.IsPlaying)
 	} else if exists && previousState.IsPlaying != track.IsPlaying {
 		// Update the most recent activity for this user if playback state changed
-		client := supabase.GetClient()
+		client := interlude.GetClient()
 		if !track.IsPlaying {
 			if err := finalizeLatestListeningActivity(client, userID, now, track.ProgressMs); err != nil {
 				log.Printf("Error updating playback state for user %s: %v", userID, err)
@@ -188,7 +185,7 @@ func pollUserActivity(userID string) error {
 			_, _, err := client.From("listening_activity").
 				Update(updateData, "", "").
 				Eq("user_id", userID).
-				Order("played_at", &postgrest.OrderOpts{Ascending: false}).
+				Order("played_at", &interlude.OrderOpts{Ascending: false}).
 				Limit(1, "").
 				Execute()
 
@@ -212,7 +209,7 @@ func estimateStartedAt(track *Track, observedAt time.Time) time.Time {
 	return observedAt.Add(-time.Duration(track.ProgressMs) * time.Millisecond)
 }
 
-func finalizeLatestListeningActivity(client *supabaseapi.Client, userID string, playedAt time.Time, progressMs int) error {
+func finalizeLatestListeningActivity(client *interlude.Client, userID string, playedAt time.Time, progressMs int) error {
 	updateData := map[string]interface{}{
 		"is_playing": false,
 		"played_at":  playedAt.Format(time.RFC3339),
@@ -226,7 +223,7 @@ func finalizeLatestListeningActivity(client *supabaseapi.Client, userID string, 
 		Update(updateData, "", "").
 		Eq("user_id", userID).
 		Eq("is_playing", "true").
-		Order("played_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("played_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(1, "").
 		Execute()
 
@@ -304,7 +301,7 @@ func StoreRecentlyPlayed(userID, accessToken string) error {
 		return err
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 
 	for _, track := range tracks {
 		data, _, err := client.From("listening_activity").
@@ -348,7 +345,7 @@ func StoreRecentlyPlayed(userID, accessToken string) error {
 	return nil
 }
 
-func insertListeningActivity(client *supabaseapi.Client, activityData map[string]interface{}) ([]byte, int64, error) {
+func insertListeningActivity(client *interlude.Client, activityData map[string]interface{}) ([]byte, int64, error) {
 	data, count, err := client.From("listening_activity").Insert(activityData, false, "", "", "").Execute()
 	if err == nil {
 		return data, count, err

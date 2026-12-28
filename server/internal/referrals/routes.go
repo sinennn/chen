@@ -1,7 +1,7 @@
 package referrals
 
 import (
-	"chen/pkg/supabase"
+	interlude "chen/pkg/interlude"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -9,8 +9,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	gosupabase "github.com/supabase-community/supabase-go"
 
 	"github.com/gin-gonic/gin"
 )
@@ -174,7 +172,7 @@ func completeOnboarding(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -222,7 +220,7 @@ func completeOnboarding(c *gin.Context) {
 }
 
 func BuildStatus(userID string) (statusResponse, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return statusResponse{}, fmt.Errorf("database connection failed")
 	}
@@ -323,7 +321,7 @@ func buildSuperUserStatus(referralCode string, profile userReferralProfile) stat
 }
 
 func HasPerkUnlocked(userID string, perkKey string) (bool, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return false, fmt.Errorf("database connection failed")
 	}
@@ -348,7 +346,7 @@ func HasPerkUnlocked(userID string, perkKey string) (bool, error) {
 }
 
 func AllowedTopArtistCount(userID string) (int, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return 0, fmt.Errorf("database connection failed")
 	}
@@ -427,7 +425,7 @@ func normalizePerkKey(perkKey string) string {
 	}
 }
 
-func loadUserReferralProfile(client *gosupabase.Client, userID string) (userReferralProfile, error) {
+func loadUserReferralProfile(client *interlude.Client, userID string) (userReferralProfile, error) {
 	// Try the full column list including is_super_user first.
 	data, _, err := client.From("users").
 		Select("username,avatar_id,theme_preference,referral_code,onboarding_completed_at,is_super_user", "", false).
@@ -487,7 +485,7 @@ func isMissingColumnError(err error, column string) bool {
 			strings.Contains(msg, "column"))
 }
 
-func ensureReferralCode(client *gosupabase.Client, userID string, existing string) (string, error) {
+func ensureReferralCode(client *interlude.Client, userID string, existing string) (string, error) {
 	if existing != "" {
 		return existing, nil
 	}
@@ -521,7 +519,7 @@ func randomReferralCode() (string, error) {
 	return hex.EncodeToString(bytes), nil
 }
 
-func loadReferralCounts(client *gosupabase.Client, userID string) (map[string]int, error) {
+func loadReferralCounts(client *interlude.Client, userID string) (map[string]int, error) {
 	data, _, err := client.From("referral_completions").
 		Select("perk_key", "", false).
 		Eq("referrer_user_id", userID).
@@ -553,7 +551,7 @@ func loadReferralCounts(client *gosupabase.Client, userID string) (map[string]in
 	return counts, nil
 }
 
-func applyReferralCompletion(client *gosupabase.Client, referredUserID string, referralCode string, perkKey string) (bool, error) {
+func applyReferralCompletion(client *interlude.Client, referredUserID string, referralCode string, perkKey string) (bool, error) {
 	if referralCode == "" || perkKey == "" {
 		return false, nil
 	}
@@ -594,7 +592,7 @@ func applyReferralCompletion(client *gosupabase.Client, referredUserID string, r
 	return true, nil
 }
 
-func loadExistingReferralForUser(client *gosupabase.Client, referredUserID string) (bool, error) {
+func loadExistingReferralForUser(client *interlude.Client, referredUserID string) (bool, error) {
 	data, _, err := client.From("referral_completions").
 		Select("id", "", false).
 		Eq("referred_user_id", referredUserID).
@@ -617,7 +615,7 @@ func loadExistingReferralForUser(client *gosupabase.Client, referredUserID strin
 	return len(rows) > 0, nil
 }
 
-func lookupUserIDByReferralCode(client *gosupabase.Client, referralCode string) (string, error) {
+func lookupUserIDByReferralCode(client *interlude.Client, referralCode string) (string, error) {
 	data, _, err := client.From("users").
 		Select("id", "", false).
 		Eq("referral_code", strings.ToLower(strings.TrimSpace(referralCode))).

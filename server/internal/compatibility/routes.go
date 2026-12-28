@@ -12,10 +12,8 @@ import (
 	"chen/internal/auth"
 	"chen/internal/friends"
 	"chen/internal/spotify"
-	"chen/pkg/supabase"
-
+	interlude "chen/pkg/interlude"
 	"github.com/gin-gonic/gin"
-	"github.com/supabase-community/postgrest-go"
 )
 
 type UserSummary struct {
@@ -93,7 +91,7 @@ func getCompatibility(c *gin.Context) {
 
 	log.Printf("compatibility: request current_user=%s target_user=%s path=%s", userID, targetUserID, c.Request.URL.String())
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		log.Printf("compatibility: database client unavailable current_user=%s target_user=%s", userID, targetUserID)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
@@ -196,8 +194,8 @@ func logCompatibilityResponse(userID string, targetUserID string, yourTaste tast
 }
 
 func loadUsers(client any, userIDs []string) (map[string]UserSummary, error) {
-	supabaseClient, ok := client.(interface {
-		From(string) *postgrest.QueryBuilder
+	databaseClient, ok := client.(interface {
+		From(string) *interlude.Query
 	})
 	if !ok {
 		return nil, fmt.Errorf("invalid database client")
@@ -208,7 +206,7 @@ func loadUsers(client any, userIDs []string) (map[string]UserSummary, error) {
 		return map[string]UserSummary{}, nil
 	}
 
-	data, _, err := supabaseClient.From("users").
+	data, _, err := databaseClient.From("users").
 		Select("id,username,avatar_id", "", false).
 		In("id", ids).
 		Execute()
@@ -285,7 +283,7 @@ func loadSpotifyTasteProfile(userID string) (tasteProfile, bool) {
 }
 
 func loadListeningActivityTasteProfile(userID string) tasteProfile {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return tasteProfile{}
 	}
@@ -293,7 +291,7 @@ func loadListeningActivityTasteProfile(userID string) tasteProfile {
 	data, _, err := client.From("listening_activity").
 		Select("track_name,artist_name,album_name,album_art_url", "", false).
 		Eq("user_id", userID).
-		Order("played_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("played_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(250, "").
 		Execute()
 	if err != nil {
@@ -380,14 +378,14 @@ func loadListeningActivityTasteProfile(userID string) tasteProfile {
 }
 
 func loadStoredScore(client any, userID string, targetUserID string) (int, error) {
-	supabaseClient, ok := client.(interface {
-		From(string) *postgrest.QueryBuilder
+	databaseClient, ok := client.(interface {
+		From(string) *interlude.Query
 	})
 	if !ok {
 		return 0, fmt.Errorf("invalid database client")
 	}
 
-	data, _, err := supabaseClient.From("compatibility_scores").
+	data, _, err := databaseClient.From("compatibility_scores").
 		Select("score", "", false).
 		Or(
 			fmt.Sprintf(

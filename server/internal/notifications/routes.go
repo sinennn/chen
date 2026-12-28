@@ -8,10 +8,8 @@ import (
 	"time"
 
 	"chen/internal/auth"
-	"chen/pkg/supabase"
-
+	interlude "chen/pkg/interlude"
 	"github.com/gin-gonic/gin"
-	"github.com/supabase-community/postgrest-go"
 )
 
 type NotificationActor struct {
@@ -48,7 +46,7 @@ func RegisterRoutes(rg *gin.RouterGroup) {
 }
 
 func CreateNotification(userID, actorID, notificationType, title, body, entityID string, metadata map[string]any) error {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return fmt.Errorf("database connection failed")
 	}
@@ -167,7 +165,7 @@ func markNotificationRead(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -201,7 +199,7 @@ func markAllNotificationsRead(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database connection failed"})
 		return
@@ -312,7 +310,7 @@ func generateListeningInsightRoute(c *gin.Context) {
 }
 
 func loadNotifications(userID string) ([]NotificationItem, int, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, 0, fmt.Errorf("database connection failed")
 	}
@@ -320,7 +318,7 @@ func loadNotifications(userID string) ([]NotificationItem, int, error) {
 	data, _, err := client.From("notifications").
 		Select("id,actor_id,type,title,body,entity_id,metadata,read_at,created_at", "", false).
 		Eq("user_id", userID).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("created_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(50, "").
 		Execute()
 	if err != nil {
@@ -376,7 +374,7 @@ func loadNotificationActors(userIDs []string) (map[string]*NotificationActor, er
 		return map[string]*NotificationActor{}, nil
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}
@@ -411,7 +409,7 @@ func loadNotificationActors(userIDs []string) (map[string]*NotificationActor, er
 }
 
 func countUnreadNotifications(userID string) (int, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return 0, fmt.Errorf("database connection failed")
 	}
@@ -433,7 +431,7 @@ func MarkMessageNotificationsRead(userID, friendID string) error {
 		return nil
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return fmt.Errorf("database connection failed")
 	}
@@ -453,7 +451,7 @@ func MarkFriendRequestNotificationsRead(userID, friendshipID string) error {
 		return nil
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return fmt.Errorf("database connection failed")
 	}

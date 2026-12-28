@@ -7,7 +7,6 @@ import { useUnlocks } from '@/contexts/UnlocksContext';
 import { useCurrentUserIdentity } from '@/hooks/use-current-user-identity';
 import { RecommendedTrack, ReferralPerkKey, SpotifyArtist, api } from '@/lib/api';
 import AsyncStorage from '@/lib/storage';
-import { supabase } from '@/lib/supabase';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Linking from 'expo-linking';
 import { router, useFocusEffect } from 'expo-router';
@@ -263,14 +262,8 @@ export default function ProfileScreen() {
 
   const checkSpotifyConnection = async () => {
     try {
-      const { data: { user: authUser } } = await supabase.auth.getUser();
-      if (!authUser) { setSpotifyConnected(false); return; }
-      const { data } = await supabase
-        .from('spotify_connections')
-        .select('access_token, expires_at')
-        .eq('user_id', authUser.id)
-        .single();
-      setSpotifyConnected(!!(data?.access_token));
+      const result = await api.spotify.connectionStatus();
+      setSpotifyConnected(result.connected);
     } catch {
       setSpotifyConnected(false);
     }
@@ -356,27 +349,8 @@ export default function ProfileScreen() {
 
   const handleReconnectSpotify = async () => {
     try {
-      const { data: { user: authUser } } = await supabase.auth.getUser();
-      if (!authUser) {
-        Alert.alert('Error', 'No authenticated user found');
-        return;
-      }
-
-      const { data: userData, error: userError } = await supabase
-        .from('users')
-        .select('avatar_id, username')
-        .eq('id', authUser.id)
-        .single();
-      if (userError) {
-        Alert.alert('Error', 'Failed to prepare Spotify reconnection');
-        return;
-      }
-
-      const { error: deleteError } = await supabase.from('spotify_connections').delete().eq('user_id', authUser.id);
-      if (deleteError) {
-        Alert.alert('Error', 'Failed to clear existing Spotify connection');
-        return;
-      }
+      const userData = await api.profile.me();
+      await api.spotify.disconnect();
 
       const params: any = {};
       if (userData?.avatar_id) params.avatarSeed = userData.avatar_id;
@@ -424,54 +398,13 @@ export default function ProfileScreen() {
   );
 
   useEffect(() => {
-    if (!user?.id) {
-      return;
-    }
-
-    const channel = supabase
-      .channel(`profile_now_playing_${user.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'listening_activity',
-          filter: `user_id=eq.${user.id}`,
-        },
-        (payload) => {
-          const activity = payload.new as any;
-          if (!activity) {
-            return;
-          }
-
-          if (activity.is_playing) {
-            setNowPlaying({
-              track_name: activity.track_name,
-              artist_name: activity.artist_name,
-              album_name: activity.album_name,
-              album_art_url: activity.album_art_url,
-              is_playing: true,
-            });
-            return;
-          }
-
-          setNowPlaying({
-            track_name: activity.track_name,
-            artist_name: activity.artist_name,
-            album_name: activity.album_name,
-            album_art_url: activity.album_art_url,
-            is_playing: false,
-          });
-          setRecentTracks((prev) =>
-            dedupeRecentTracks([activity, ...prev]).slice(0, 10)
-          );
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+    if (!user?.id) return;
+    const refreshNowPlaying = () => {
+      api.spotify.nowPlaying().then(setNowPlaying).catch(() => {});
+      api.spotify.recent().then((items) => setRecentTracks(dedupeRecentTracks(items || []).slice(0, 10))).catch(() => {});
     };
+    const interval = setInterval(refreshNowPlaying, 15000);
+    return () => clearInterval(interval);
   }, [user?.id]);
 
   useEffect(() => {

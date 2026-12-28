@@ -7,10 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"chen/pkg/supabase"
-
-	"github.com/supabase-community/postgrest-go"
-	supabaseapi "github.com/supabase-community/supabase-go"
+	interlude "chen/pkg/interlude"
 )
 
 type listeningActivityRow struct {
@@ -36,7 +33,7 @@ func GenerateListeningInsightForUser(userID string, now time.Time) (*Notificatio
 		return nil, fmt.Errorf("user id required")
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}
@@ -100,7 +97,7 @@ func StartListeningInsightsScheduler() {
 	}
 }
 
-func buildListeningInsights(client *supabaseapi.Client, userID string, activities []listeningActivityRow, now time.Time) []listeningInsight {
+func buildListeningInsights(client *interlude.Client, userID string, activities []listeningActivityRow, now time.Time) []listeningInsight {
 	weekStart := now.AddDate(0, 0, -7)
 	shortWindowStart := now.AddDate(0, 0, -3)
 	monthWindowStart := now.AddDate(0, 0, -30)
@@ -316,12 +313,12 @@ func buildListeningInsights(client *supabaseapi.Client, userID string, activitie
 	return insights
 }
 
-func loadRecentListeningActivity(client *supabaseapi.Client, userID string, since time.Time, limit int) ([]listeningActivityRow, error) {
+func loadRecentListeningActivity(client *interlude.Client, userID string, since time.Time, limit int) ([]listeningActivityRow, error) {
 	data, _, err := client.From("listening_activity").
 		Select("track_name,artist_name,played_at", "", false).
 		Eq("user_id", userID).
 		Gte("played_at", since.UTC().Format(time.RFC3339)).
-		Order("played_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("played_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(limit, "").
 		Execute()
 	if err != nil {
@@ -346,7 +343,7 @@ func loadRecentListeningActivity(client *supabaseapi.Client, userID string, sinc
 	return activities, nil
 }
 
-func hasRecentListeningNotification(client *supabaseapi.Client, userID string, since time.Time) (bool, error) {
+func hasRecentListeningNotification(client *interlude.Client, userID string, since time.Time) (bool, error) {
 	data, _, err := client.From("notifications").
 		Select("id,created_at", "", false).
 		Eq("user_id", userID).
@@ -461,37 +458,40 @@ type artistPercentileRow struct {
 	ArtistPlayCount int     `json:"artist_play_count"`
 }
 
-func buildTopPercentileInsight(client *supabaseapi.Client, userID, artist string) *listeningInsight {
+func buildTopPercentileInsight(client *interlude.Client, userID, artist string) *listeningInsight {
 	if strings.TrimSpace(userID) == "" || strings.TrimSpace(artist) == "" {
 		return nil
 	}
-
-	payload := map[string]any{
-		"user_uuid":  userID,
-		"artist":     artist,
-		"since_days": 30,
-	}
-
-	raw := client.Rpc("artist_listener_percentile", "", payload)
-	if strings.TrimSpace(raw) == "" {
+	cutoff := time.Now().UTC().AddDate(0, 0, -30).Format(time.RFC3339)
+	data, _, err := client.From("listening_activity").
+		Select("user_id", "", false).
+		Eq("artist_name", artist).
+		Gte("played_at", cutoff).
+		Execute()
+	if err != nil {
 		return nil
 	}
-
-	var rows []artistPercentileRow
-	if err := json.Unmarshal([]byte(raw), &rows); err != nil || len(rows) == 0 {
+	var rows []map[string]any
+	if json.Unmarshal(data, &rows) != nil {
 		return nil
 	}
-
-	row := rows[0]
-	if row.UserPlayCount <= 0 || row.ListenerCount < 20 {
+	counts := make(map[string]int)
+	for _, row := range rows {
+		if id, ok := row["user_id"].(string); ok {
+			counts[id]++
+		}
+	}
+	userPlayCount, listenerCount := counts[userID], len(counts)
+	if userPlayCount <= 0 || listenerCount < 20 {
 		return nil
 	}
-
-	if row.Percentile < 0 {
-		return nil
+	listenersAtOrAbove := 0
+	for _, count := range counts {
+		if count >= userPlayCount {
+			listenersAtOrAbove++
+		}
 	}
-
-	topPercent := int((1 - row.Percentile) * 100)
+	topPercent := listenersAtOrAbove * 100 / listenerCount
 	if topPercent <= 0 {
 		topPercent = 1
 	}
@@ -505,24 +505,23 @@ func buildTopPercentileInsight(client *supabaseapi.Client, userID, artist string
 		Title:            "Heavy rotation",
 		Body:             fmt.Sprintf("You're in the top %d%% of %s listeners this month.", topPercent, artist),
 		Metadata: map[string]any{
-			"artist":            artist,
-			"top_percent":       topPercent,
-			"user_play_count":   row.UserPlayCount,
-			"listener_count":    row.ListenerCount,
-			"artist_play_count": row.ArtistPlayCount,
+			"artist":          artist,
+			"top_percent":     topPercent,
+			"user_play_count": userPlayCount,
+			"listener_count":  listenerCount,
 		},
 	}
 }
 
 func loadUsersWithPushTokens() ([]string, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, fmt.Errorf("database connection failed")
 	}
 
 	data, _, err := client.From("user_push_tokens").
 		Select("user_id,last_seen_at", "", false).
-		Order("last_seen_at", &postgrest.OrderOpts{Ascending: false}).
+		Order("last_seen_at", &interlude.OrderOpts{Ascending: false}).
 		Limit(500, "").
 		Execute()
 	if err != nil {

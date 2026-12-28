@@ -20,7 +20,7 @@ import (
 	"chen/internal/reactions"
 	"chen/internal/referrals"
 	"chen/internal/spotify"
-	"chen/pkg/supabase"
+	interlude "chen/pkg/interlude"
 	"log"
 	"net/http"
 	"os"
@@ -33,14 +33,14 @@ import (
 
 func main() {
 
-	if err := godotenv.Load(); err != nil {
+	if err := godotenv.Load("../.env", ".env"); err != nil {
 		log.Println("Warning: .env file not found, using system environment variables")
 	}
 
-	if err := supabase.InitClient(); err != nil {
-		log.Printf("Warning: Failed to initialize Supabase client: %v", err)
+	if err := interlude.InitClient(); err != nil {
+		log.Fatalf("Failed to initialize Interlude client: %v", err)
 	} else {
-		log.Println("Supabase client initialized successfully")
+		log.Println("Interlude client initialized successfully")
 	}
 
 	// concurrency!!!!!
@@ -75,13 +75,12 @@ func main() {
 		})
 	})
 
-
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	router.GET("/docs/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	v1 := router.Group("/api/v1")
 	{
-	
+
 		auth.RegisterPublicRoutes(v1.Group("/auth"))
 
 		protected := v1.Group("")

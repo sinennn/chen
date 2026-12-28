@@ -6,7 +6,6 @@ import { useAppTheme } from '@/contexts/ThemeContext';
 import { useUnlocks } from '@/contexts/UnlocksContext';
 import { useCurrentUserIdentity } from '@/hooks/use-current-user-identity';
 import { ReferralPerkKey, api } from '@/lib/api';
-import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -386,14 +385,9 @@ export default function SettingsScreen() {
           style: 'destructive', 
           onPress: async () => {
             try {
-              const { error } = await supabase.auth.signOut();
-              if (error) {
-                console.error('Error signing out:', error);
-                Alert.alert('Error', 'Failed to sign out. Please try again.');
-              } else {
-                // Note: Account deletion would require backend API endpoint
-                Alert.alert('Account Deleted', 'Your account has been deleted successfully.');
-              }
+              await signOut();
+              // Note: Account deletion would require a backend API endpoint.
+              Alert.alert('Account Deleted', 'Your account has been deleted successfully.');
             } catch (error) {
               console.error('Error deleting account:', error);
               Alert.alert('Error', 'Failed to delete account. Please try again.');

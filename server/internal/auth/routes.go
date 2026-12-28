@@ -2,7 +2,7 @@ package auth
 
 import (
 	"chen/internal/referrals"
-	"chen/pkg/supabase"
+	interlude "chen/pkg/interlude"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -70,8 +70,8 @@ func handleGetUser(c *gin.Context) {
 		return
 	}
 
-	// Query the users table in Supabase
-	client := supabase.GetClient()
+	// Query the imported users table through Interlude.
+	client := interlude.GetClient()
 	data, _, err := client.From("users").
 		Select("id,email,username,user_tag,avatar_id,is_premium,theme_preference,referral_code,onboarding_completed_at,created_at", "", false).
 		Eq("id", userIDStr).
@@ -84,8 +84,29 @@ func handleGetUser(c *gin.Context) {
 	}
 
 	if len(data) == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-		return
+		email := ""
+		if value, ok := c.Get("user_email"); ok {
+			if text, ok := value.(string); ok {
+				email = text
+			}
+		}
+		profile := map[string]any{
+			"id": userIDStr, "email": email, "username": "", "avatar_id": "",
+			"is_premium": false, "theme_preference": "default", "referral_code": "",
+		}
+		data, _, err = client.From("users").Insert(profile, false, "", "", "").Execute()
+		if err != nil {
+			// A parallel first request may have created this profile already.
+			data, _, err = client.From("users").
+				Select("id,email,username,user_tag,avatar_id,is_premium,theme_preference,referral_code,onboarding_completed_at,created_at", "", false).
+				Eq("id", userIDStr).
+				Execute()
+		}
+		if err != nil || len(data) == 0 {
+			log.Printf("Error creating user profile: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user profile"})
+			return
+		}
 	}
 
 	// Parse the JSON response
@@ -135,7 +156,7 @@ func handleUpdateUser(c *gin.Context) {
 		return
 	}
 
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 
 	// If updating username, check for uniqueness
 	if username, exists := updateData["username"]; exists && username != "" {
@@ -199,7 +220,7 @@ func handleUpdateUser(c *gin.Context) {
 		}
 	}
 
-	// Update user in Supabase
+	// Update the user profile through Interlude.
 	if themePreference, exists := updateData["theme_preference"]; exists {
 		themeKey, ok := themePreference.(string)
 		if !ok {

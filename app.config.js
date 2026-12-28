@@ -14,6 +14,8 @@ export default ({ config }) => ({
   },
   extra: {
     ...config.extra,
+    interludeProjectId: process.env.INTERLUDE_PROJECT_ID,
+    interludePublishableKey: process.env.INTERLUDE_PUBLISHABLE_KEY,
     eas: {
       projectId: process.env.EAS_PROJECT_ID,
     },

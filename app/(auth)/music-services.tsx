@@ -24,7 +24,8 @@ import {
   SPOTIFY_REDIRECT_URI,
   storePendingSpotifyConnect,
 } from "@/lib/spotifyAuth";
-import { supabase } from "@/lib/supabase";
+import { api } from '@/lib/api';
+import { interlude } from '@/lib/interlude';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -146,16 +147,14 @@ export default function MusicServicesScreen() {
       }
 
       if (normalizedAvatarSeed || normalizedUsername) {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
+        const user = interlude.auth.user;
         if (user) {
           const updateData: Record<string, string> = {};
 
           if (normalizedAvatarSeed) updateData.avatar_id = normalizedAvatarSeed;
           if (normalizedUsername) updateData.username = normalizedUsername;
 
-          await supabase.from("users").update(updateData).eq("id", user.id);
+          await api.profile.update(updateData);
         }
       }
       await finalizeOnboarding();

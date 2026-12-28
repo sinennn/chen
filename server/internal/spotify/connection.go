@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"chen/pkg/supabase"
+	interlude "chen/pkg/interlude"
 )
 
 var ErrNoSpotifyConnection = errors.New("spotify connection not found")
@@ -150,7 +150,7 @@ func refreshConnection(conn *Connection) (*Connection, error) {
 }
 
 func getConnection(userID string) (*Connection, error) {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return nil, errors.New("database connection failed")
 	}
@@ -190,7 +190,7 @@ func getConnection(userID string) (*Connection, error) {
 }
 
 func saveConnection(conn *Connection) error {
-	client := supabase.GetClient()
+	client := interlude.GetClient()
 	if client == nil {
 		return errors.New("database connection failed")
 	}
