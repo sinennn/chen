@@ -550,7 +550,7 @@ Thin wrappers over Supabase Auth + native providers.
 - `syncPushToken({ force? })` — Registers device for Expo push notifications and calls `api.notifications.registerPushToken()`. Caches the last-registered token in AsyncStorage (`chen_last_push_token`) to avoid redundant API calls. Skipped on web.
 - `unregisterPushToken()` — Calls `api.notifications.unregisterPushToken()` and removes the cached token.
 - Only registers on real devices (`Device.isDevice`). Requests permission if not already granted.
-- Uses EAS project ID from `expo-constants` for the push token request.
+- Requests an Expo push token without a project ID, so push registration does not work yet (see Known Limitations & Gotchas).
 
 ---
 
@@ -1264,8 +1264,8 @@ The `is_super_user` column + `/admin` API are fully implemented. Remember to run
 ### 🟡 `lastfm` Package Usage
 `server/internal/lastfm/` is imported by `server/internal/profile/genre_resolver.go`. Last.fm appears to be used as a fallback data source for genre resolution when Spotify doesn't return genres. No Last.fm API key environment variable is documented — check if this is configured.
 
-### 🟡 EAS Project ID Placeholder
-`app.json` contains `"projectId": "REPLACE_WITH_EAS_PROJECT_ID"`. This must be replaced with the actual Expo Application Services project ID for push notifications and OTA updates to work.
+### 🟡 Push Notifications Need an Expo Project ID
+Expo Application Services (EAS) was removed from the project for now. Expo push tokens require an Expo project ID, so push notifications will not register until one is configured and passed to `getExpoPushTokenAsync` in `lib/push-notifications.ts`.
 
 ### 🟡 Onboarding "Login" Screen UI
 The login screen (`(auth)/login.tsx`) has a commented-out "Create account" link at the bottom pointing to signup. The signup screen has a commented-out "Already have an account" link. Navigation between login and signup is partially disabled in the current UI.
