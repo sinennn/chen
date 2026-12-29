@@ -188,8 +188,13 @@ func handleUpdateUser(c *gin.Context) {
 		}
 	}
 
+	// An empty tag clears it. Store NULL, not "", because tags must be unique.
+	if userTag, exists := updateData["user_tag"]; exists && userTag == "" {
+		updateData["user_tag"] = nil
+	}
+
 	// If updating user_tag, check for uniqueness
-	if userTag, exists := updateData["user_tag"]; exists && userTag != "" {
+	if userTag := updateData["user_tag"]; userTag != nil {
 		userTagStr, ok := userTag.(string)
 		if !ok {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user_tag format"})

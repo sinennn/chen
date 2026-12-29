@@ -172,3 +172,25 @@ func TestUsersCannotGrantThemselvesPrivileges(t *testing.T) {
 		}
 	}
 }
+
+func TestUserTagCanBeSetAndCleared(t *testing.T) {
+	table, call := setup(t)
+	call(http.MethodGet, "u1", "")
+	call(http.MethodGet, "u2", "")
+
+	for _, empty := range []string{`null`, `""`} {
+		if status, out := call(http.MethodPost, "u1", `{"username":"ada","user_tag":"ada1"}`); status != http.StatusOK || table.rows[0]["user_tag"] != "ada1" {
+			t.Fatalf("set: got %d %v", status, out)
+		}
+		if status, _ := call(http.MethodPost, "u2", `{"user_tag":"ada1"}`); status != http.StatusConflict {
+			t.Fatalf("taken tag: got %d, want 409", status)
+		}
+		if status, out := call(http.MethodPost, "u1", `{"username":"ada","user_tag":`+empty+`}`); status != http.StatusOK || table.rows[0]["user_tag"] != nil {
+			t.Fatalf("clear with %s: got %d %v, tag %v", empty, status, out, table.rows[0]["user_tag"])
+		}
+	}
+
+	if status, _ := call(http.MethodPost, "u1", `{"user_tag":5}`); status != http.StatusBadRequest {
+		t.Fatalf("non-string tag: got %d, want 400", status)
+	}
+}
